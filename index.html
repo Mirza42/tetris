@@ -1,0 +1,800 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Responsive Tetris PWA</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Use Inter font -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #0d1117; }
+        .game-area {
+            /* Max width for desktop viewing */
+            max-width: 800px;
+            max-height: 95vh;
+        }
+        canvas {
+            border: 4px solid #30363d;
+            background-color: #010101;
+            /* Ensure canvas fills its container dynamically */
+            width: 100%;
+            height: 100%;
+        }
+        /* Custom style for the mobile D-pad buttons */
+        .dpad-button {
+            touch-action: manipulation; /* Prevents double-tap zoom on touch devices */
+            -webkit-tap-highlight-color: transparent; /* Removes highlight on tap */
+        }
+    </style>
+</head>
+<body class="p-2 md:p-8 flex items-center justify-center min-h-screen">
+
+
+    <div id="game-container" class="game-area w-full md:flex md:gap-6 bg-gray-800 shadow-2xl rounded-xl p-4 md:p-6 transition-all duration-300">
+
+
+        <!-- Sidebar/Score (Mobile: Top, Desktop: Left) -->
+        <div id="info-panel" class="mb-4 md:mb-0 md:w-1/3 flex md:flex-col items-center justify-between md:justify-start md:space-y-6">
+            <h1 class="text-3xl font-bold text-green-400 tracking-wider hidden md:block">TETRIS</h1>
+
+
+            <!-- Status Group -->
+            <div class="flex flex-col space-y-3 p-3 bg-gray-700 rounded-lg w-full">
+                <div class="text-white text-md flex justify-between items-center">
+                    <span class="font-bold text-gray-400">SCORE:</span>
+                    <span id="score" class="text-lg font-mono text-yellow-300">0</span>
+                </div>
+                <div class="text-white text-md flex justify-between items-center">
+                    <span class="font-bold text-gray-400">LEVEL:</span>
+                    <span id="level" class="text-lg font-mono text-yellow-300">1</span>
+                </div>
+                <div class="text-white text-md flex justify-between items-center">
+                    <span class="font-bold text-gray-400">LINES:</span>
+                    <span id="lines" class="text-lg font-mono text-yellow-300">0</span>
+                </div>
+            </div>
+
+
+            <!-- Next Piece Area -->
+            <div class="mt-4 p-3 bg-gray-700 rounded-lg shadow-inner">
+                <p class="text-lg font-bold text-gray-400 mb-2">NEXT:</p>
+                <canvas id="nextCanvas" width="120" height="80" class="rounded-md border-2 border-gray-600 bg-gray-900"></canvas>
+            </div>
+
+
+            <!-- Start/Pause Button (Hidden on Mobile for cleaner look, placed under the board) -->
+            <button id="startButton" class="hidden md:block w-full mt-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg shadow-lg transition duration-200">
+                START / PAUSE
+            </button>
+            
+            <!-- Level Controls & Reset (Desktop) -->
+            <div class="mt-6 space-y-3 w-full">
+                <div class="flex justify-between space-x-2">
+                    <button id="btn-level-down" class="w-1/2 py-2 bg-red-600 hover:bg-red-500 text-white font-bold rounded-lg shadow-md transition duration-200">- LEVEL (Slower)</button>
+                    <button id="btn-level-up" class="w-1/2 py-2 bg-green-600 hover:bg-green-500 text-white font-bold rounded-lg shadow-md transition duration-200">+ LEVEL (Faster)</button>
+                </div>
+                <button id="resetButton" class="w-full py-2 bg-gray-600 hover:bg-gray-500 text-white font-bold rounded-lg shadow-md transition duration-200">
+                    RESET GAME
+                </button>
+            </div>
+        </div>
+
+
+        <!-- Main Game Area (Canvas) -->
+        <div id="board-area" class="md:w-2/3 flex flex-col items-center justify-center">
+            <canvas id="gameCanvas" width="200" height="400" class="rounded-lg shadow-inner"></canvas>
+        </div>
+
+
+        <!-- Mobile Controls & Start Button (Displayed on Mobile, Hidden on Desktop) -->
+        <div id="mobile-controls" class="md:hidden mt-4 w-full">
+            
+            <!-- Mobile Level Controls (Highest priority for secondary functions) -->
+            <div class="flex justify-between space-x-2 mb-3">
+                <button id="mobile-btn-level-down" class="w-1/2 py-2 bg-red-600 hover:bg-red-500 text-white font-bold rounded-lg shadow-md transition duration-200 dpad-button">- LEVEL</button>
+                <button id="mobile-btn-level-up" class="w-1/2 py-2 bg-green-600 hover:bg-green-500 text-white font-bold rounded-lg shadow-md transition duration-200 dpad-button">+ LEVEL</button>
+            </div>
+            
+            <!-- Mobile Reset Button -->
+            <button id="mobileResetButton" class="w-full mb-3 py-2 bg-gray-600 hover:bg-gray-500 text-white font-bold rounded-lg shadow-md transition duration-200 dpad-button">
+                RESET GAME
+            </button>
+
+
+            <!-- D-Pad Grid (Primary movement controls) -->
+            <div class="grid grid-cols-3 gap-2 p-2 bg-gray-700 rounded-lg">
+                <div class="col-span-1"></div>
+                <button id="btn-up" class="dpad-button bg-gray-600 hover:bg-gray-500 text-white p-3 rounded-lg shadow-md font-extrabold text-xl">
+                    &#x21BA; <!-- Rotate Icon -->
+                </button>
+                <div class="col-span-1"></div>
+
+
+                <button id="btn-left" class="dpad-button bg-gray-600 hover:bg-gray-500 text-white p-3 rounded-lg shadow-md font-extrabold text-xl">
+                    &#x25C0; <!-- Left Arrow -->
+                </button>
+                <button id="btn-down" class="dpad-button bg-gray-600 hover:bg-gray-500 text-white p-3 rounded-lg shadow-md font-extrabold text-xl">
+                    &#x25BC; <!-- Down Arrow -->
+                </button>
+                <button id="btn-right" class="dpad-button bg-gray-600 hover:bg-gray-500 text-white p-3 rounded-lg shadow-md font-extrabold text-xl">
+                    &#x25B6; <!-- Right Arrow -->
+                </button>
+            </div>
+            
+            <!-- Start Button for Mobile (Located below the D-pad for easy access) -->
+            <button id="mobileStartButton" class="w-full mt-3 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg shadow-lg transition duration-200 dpad-button">
+                START / PAUSE
+            </button>
+        </div>
+
+
+        <!-- Game Over Modal -->
+        <div id="gameOverModal" class="fixed inset-0 bg-black bg-opacity-75 hidden items-center justify-center z-50">
+            <div class="bg-gray-800 p-8 rounded-xl shadow-2xl text-center border-4 border-red-500">
+                <h2 class="text-4xl font-extrabold text-red-500 mb-4">GAME OVER!</h2>
+                <p class="text-xl text-white mb-6">Final Score: <span id="finalScore" class="font-mono text-yellow-300">0</span></p>
+                <button id="playAgainButton" class="py-2 px-6 bg-green-600 hover:bg-green-500 text-white font-bold rounded-lg transition duration-200">Play Again</button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- MAIN JAVASCRIPT LOGIC -->
+    <script type="module">
+        // ----------------------------------------------------
+        // 1. FIREBASE SETUP (MANDATORY GLOBALS)
+        // ----------------------------------------------------
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+
+        // Global variables provided by the Canvas environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-tetris-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        // FIX: The variable name was colliding with a new declaration, causing a ReferenceError.
+        // We use initialAuthTokenValue to avoid the collision.
+        const initialAuthTokenValue = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+
+        let db, auth, userId = 'anonymous';
+
+
+        const initFirebase = async () => {
+            try {
+                // Enable debug logging for Firebase
+                setLogLevel('debug');
+                
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+
+                // Authenticate using the provided token or anonymously
+                if (initialAuthTokenValue) {
+                    await signInWithCustomToken(auth, initialAuthTokenValue);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                userId = auth.currentUser.uid;
+                console.log("Firebase initialized. User ID:", userId);
+            } catch (error) {
+                console.error("Firebase initialization failed:", error);
+            }
+        };
+
+
+        // ----------------------------------------------------
+        // 2. TETRIS GAME LOGIC
+        // ----------------------------------------------------
+
+
+        // --- Constants and Global State ---
+        const COLS = 10;
+        const ROWS = 20;
+        const GRID_COLOR = '#1f2937'; // Slate gray background color
+        let BLOCK_SIZE = 20; // Will be calculated dynamically
+        const FPS = 60;
+        let dropCounter = 0;
+        let baseDropInterval = 1000; // Base interval for level 1
+        let dropInterval = baseDropInterval; // Current drop interval
+        let lastTime = 0;
+
+
+        let gameBoard;
+        let currentPiece;
+        let nextPiece;
+        let gameLoop;
+        let isPaused = true;
+        let score = 0;
+        let linesCleared = 0;
+        let level = 1;
+
+
+        // Canvas setup
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const nextCanvas = document.getElementById('nextCanvas');
+        const nextCtx = nextCanvas.getContext('2d');
+
+
+        // UI elements
+        const scoreElement = document.getElementById('score');
+        const linesElement = document.getElementById('lines');
+        const levelElement = document.getElementById('level');
+        const startButton = document.getElementById('startButton');
+        const mobileStartButton = document.getElementById('mobileStartButton');
+        const gameOverModal = document.getElementById('gameOverModal');
+        const finalScoreElement = document.getElementById('finalScore');
+        const playAgainButton = document.getElementById('playAgainButton');
+        
+        // New UI Elements
+        const resetButton = document.getElementById('resetButton');
+        const mobileResetButton = document.getElementById('mobileResetButton');
+        const btnLevelUp = document.getElementById('btn-level-up');
+        const mobileBtnLevelUp = document.getElementById('mobile-btn-level-up');
+        const btnLevelDown = document.getElementById('btn-level-down');
+        const mobileBtnLevelDown = document.getElementById('mobile-btn-level-down');
+
+
+
+
+        // Tetromino shapes and colors
+        const TETROMINOS = [
+            // I (Cyan)
+            { shape: [[0,0,0,0], [1,1,1,1], [0,0,0,0], [0,0,0,0]], color: '#00ffff', size: 4 },
+            // J (Blue)
+            { shape: [[1,0,0], [1,1,1], [0,0,0]], color: '#0000ff', size: 3 },
+            // L (Orange)
+            { shape: [[0,0,1], [1,1,1], [0,0,0]], color: '#ffa500', size: 3 },
+            // O (Yellow)
+            { shape: [[1,1], [1,1]], color: '#ffff00', size: 2 },
+            // S (Green)
+            { shape: [[0,1,1], [1,1,0], [0,0,0]], color: '#00ff00', size: 3 },
+            // T (Purple)
+            { shape: [[0,1,0], [1,1,1], [0,0,0]], color: '#800080', size: 3 },
+            // Z (Red)
+            { shape: [[1,1,0], [0,1,1], [0,0,0]], color: '#ff0000', size: 3 },
+        ];
+
+
+        // --- Helper Functions ---
+
+
+        // Calculates the drop interval based on the current level
+        const calculateDropInterval = (currentLevel) => {
+            // Drop interval decreases by 50ms per level, clamped at a minimum of 100ms
+            return Math.max(100, baseDropInterval - (currentLevel - 1) * 50);
+        }
+
+
+        // Generates a new random piece
+        const getNewPiece = () => {
+            const randomIndex = Math.floor(Math.random() * TETROMINOS.length);
+            const data = TETROMINOS[randomIndex];
+            return {
+                shape: data.shape,
+                color: data.color,
+                size: data.size,
+                x: Math.floor(COLS / 2) - Math.floor(data.size / 2),
+                y: 0,
+            };
+        };
+
+
+        // Creates an empty game board
+        const createBoard = () => Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+
+
+        // Rotates a matrix (piece shape) 90 degrees clockwise
+        const rotate = (matrix) => {
+            const N = matrix.length;
+            const newMatrix = Array.from({ length: N }, () => Array(N).fill(0));
+            for (let i = 0; i < N; i++) {
+                for (let j = 0; j < N; j++) {
+                    newMatrix[j][N - 1 - i] = matrix[i][j];
+                }
+            }
+            return newMatrix;
+        };
+
+
+        // Checks if a piece is valid at its new (x, y) location
+        const isValidMove = (newX, newY, newShape) => {
+            for (let y = 0; y < newShape.length; y++) {
+                for (let x = 0; x < newShape[y].length; x++) {
+                    if (newShape[y][x]) {
+                        const boardX = newX + x;
+                        const boardY = newY + y;
+
+
+                        // Check boundaries
+                        if (boardX < 0 || boardX >= COLS || boardY >= ROWS) {
+                            return false;
+                        }
+
+
+                        // Check collision with fixed blocks
+                        if (boardY >= 0 && gameBoard[boardY][boardX]) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        };
+
+
+        // Locks the current piece into the board array
+        const lockPiece = () => {
+            for (let y = 0; y < currentPiece.shape.length; y++) {
+                for (let x = 0; x < currentPiece.shape[y].length; x++) {
+                    if (currentPiece.shape[y][x]) {
+                        const boardY = currentPiece.y + y;
+                        const boardX = currentPiece.x + x;
+                        if (boardY >= 0) {
+                            gameBoard[boardY][boardX] = currentPiece.color;
+                        }
+                    }
+                }
+            }
+            clearLines();
+            currentPiece = nextPiece;
+            nextPiece = getNewPiece();
+
+
+            // Check for game over (new piece spawns in an invalid position)
+            if (!isValidMove(currentPiece.x, currentPiece.y, currentPiece.shape)) {
+                gameOver();
+            }
+        };
+
+
+        // Clears filled lines and updates score/level
+        const clearLines = () => {
+            let lines = 0;
+            for (let y = ROWS - 1; y >= 0; y--) {
+                if (gameBoard[y].every(cell => cell !== 0)) {
+                    // Line is full - clear it by removing the row
+                    gameBoard.splice(y, 1);
+                    // Add an empty row at the top
+                    gameBoard.unshift(Array(COLS).fill(0));
+                    lines++;
+                    y++; // Recheck the current (new) row
+                }
+            }
+
+
+            if (lines > 0) {
+                // Scoring system (e.g., Nintendo scoring)
+                score += [0, 40, 100, 300, 1200][lines] * level;
+                linesCleared += lines;
+
+
+                // Level up every 10 lines
+                if (Math.floor(linesCleared / 10) + 1 > level) {
+                    level++;
+                    dropInterval = calculateDropInterval(level);
+                }
+
+
+                updateScoreboard();
+            }
+        };
+
+
+        // --- Drawing/Rendering Functions ---
+
+
+        // Draws a single block at board coordinates (x, y)
+        const drawBlock = (x, y, color, canvasContext) => {
+            if (y < 0) return; // Don't draw blocks above the board
+
+
+            canvasContext.fillStyle = color;
+            canvasContext.fillRect(
+                x * BLOCK_SIZE + 1,
+                y * BLOCK_SIZE + 1,
+                BLOCK_SIZE - 2,
+                BLOCK_SIZE - 2
+            );
+
+
+            // Optional: Draw a highlight for depth (makes it look 3D)
+            canvasContext.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+            canvasContext.lineWidth = 1;
+            canvasContext.strokeRect(x * BLOCK_SIZE + 1, y * BLOCK_SIZE + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2);
+        };
+
+
+        // Draws the main game board
+        const drawBoard = () => {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+
+            // 1. Draw the fixed board (colors locked pieces)
+            for (let y = 0; y < ROWS; y++) {
+                for (let x = 0; x < COLS; x++) {
+                    const color = gameBoard[y][x];
+                    if (color) {
+                        drawBlock(x, y, color, ctx);
+                    } else {
+                        // Draw grid lines
+                        ctx.fillStyle = GRID_COLOR;
+                        ctx.fillRect(x * BLOCK_SIZE, y * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
+                        ctx.strokeStyle = '#0d1117';
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(x * BLOCK_SIZE, y * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
+                    }
+                }
+            }
+
+
+            // 2. Draw the active piece
+            if (currentPiece) {
+                for (let y = 0; y < currentPiece.shape.length; y++) {
+                    for (let x = 0; x < currentPiece.shape[y].length; x++) {
+                        if (currentPiece.shape[y][x]) {
+                            drawBlock(currentPiece.x + x, currentPiece.y + y, currentPiece.color, ctx);
+                        }
+                    }
+                }
+            }
+        };
+
+
+        // Draws the next piece in the side panel
+        const drawNextPiece = () => {
+            nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+            if (nextPiece) {
+                const shape = nextPiece.shape;
+                // Calculate size based on the smaller nextCanvas dimensions
+                const miniBlockSize = Math.min(nextCanvas.width, nextCanvas.height) / 6; 
+
+
+                // Center the piece in the next canvas
+                const offsetX = (nextCanvas.width - nextPiece.size * miniBlockSize) / 2;
+                const offsetY = (nextCanvas.height - nextPiece.size * miniBlockSize) / 2;
+
+
+                for (let y = 0; y < shape.length; y++) {
+                    for (let x = 0; x < shape[y].length; x++) {
+                        if (shape[y][x]) {
+                            nextCtx.fillStyle = nextPiece.color;
+                            nextCtx.fillRect(
+                                (x * miniBlockSize) + offsetX,
+                                (y * miniBlockSize) + offsetY,
+                                miniBlockSize - 1, miniBlockSize - 1
+                            );
+                        }
+                    }
+                }
+            }
+        };
+
+
+        // --- Core Game Functions ---
+
+
+        const startGame = () => {
+            if (!gameBoard) {
+                // Initial setup
+                gameBoard = createBoard();
+                currentPiece = getNewPiece();
+                nextPiece = getNewPiece();
+                score = 0;
+                linesCleared = 0;
+                level = 1;
+                dropInterval = calculateDropInterval(level);
+                updateScoreboard();
+                resizeCanvas();
+            }
+            if (gameLoop) {
+                cancelAnimationFrame(gameLoop);
+            }
+            isPaused = false;
+            gameOverModal.classList.add('hidden');
+            startButton.textContent = "PAUSE";
+            mobileStartButton.textContent = "PAUSE";
+            // Set the focus to the window to ensure keyboard input works immediately
+            window.focus();
+            loop();
+        };
+
+
+        const pauseGame = () => {
+            isPaused = !isPaused;
+            if (isPaused) {
+                cancelAnimationFrame(gameLoop);
+                startButton.textContent = "RESUME";
+                mobileStartButton.textContent = "RESUME";
+            } else {
+                startButton.textContent = "PAUSE";
+                mobileStartButton.textContent = "PAUSE";
+                lastTime = performance.now(); // Reset lastTime to prevent immediate drop
+                loop();
+            }
+        };
+
+
+        const gameOver = () => {
+            cancelAnimationFrame(gameLoop);
+            isPaused = true;
+            startButton.textContent = "GAME OVER";
+            mobileStartButton.textContent = "GAME OVER";
+            finalScoreElement.textContent = score;
+            gameOverModal.classList.remove('hidden');
+        };
+
+
+        // --- New Level and Reset Functions ---
+
+
+        const levelUp = () => {
+            if (level < 20) { // Set a max level
+                level++;
+                dropInterval = calculateDropInterval(level);
+                updateScoreboard();
+                console.log(`Level increased to ${level}. Drop interval: ${dropInterval}ms`);
+            }
+        };
+
+
+        const levelDown = () => {
+            if (level > 1) { // Set a min level
+                level--;
+                dropInterval = calculateDropInterval(level);
+                updateScoreboard();
+                console.log(`Level decreased to ${level}. Drop interval: ${dropInterval}ms`);
+            }
+        };
+        
+        const resetGame = () => {
+            cancelAnimationFrame(gameLoop);
+            gameBoard = null; // Forces a full reset in startGame
+            isPaused = true; // Ensure the game starts paused
+            startGame();
+            pauseGame();
+        }
+
+
+        const updateScoreboard = () => {
+            levelElement.textContent = level;
+            scoreElement.textContent = score;
+            linesElement.textContent = linesCleared;
+        };
+        // --- End New Functions ---
+
+
+        // Main game loop
+        const loop = (now = 0) => {
+            if (isPaused) return;
+
+
+            const deltaTime = now - lastTime;
+            lastTime = now;
+
+
+            dropCounter += deltaTime;
+
+
+            // Piece auto-drop logic
+            if (dropCounter > dropInterval) {
+                move(0, 1); // Move down
+                dropCounter = 0;
+            }
+
+
+            drawBoard();
+            drawNextPiece();
+            gameLoop = requestAnimationFrame(loop);
+        };
+
+
+        const move = (dirX, dirY) => {
+            const newX = currentPiece.x + dirX;
+            const newY = currentPiece.y + dirY;
+
+
+            if (isValidMove(newX, newY, currentPiece.shape)) {
+                currentPiece.x = newX;
+                currentPiece.y = newY;
+                dropCounter = 0; // Reset drop timer on successful manual movement
+            } else if (dirY === 1) {
+                // If collision when trying to move down, lock the piece
+                lockPiece();
+            }
+        };
+
+
+        const rotatePiece = () => {
+            const originalShape = currentPiece.shape;
+            const newShape = rotate(originalShape);
+
+
+            // Wall kick logic: try shifting horizontally if rotation causes a collision
+            if (!isValidMove(currentPiece.x, currentPiece.y, newShape)) {
+                if (isValidMove(currentPiece.x + 1, currentPiece.y, newShape)) {
+                    currentPiece.x++;
+                } else if (isValidMove(currentPiece.x - 1, currentPiece.y, newShape)) {
+                    currentPiece.x--;
+                } else {
+                    return; // Cannot rotate
+                }
+            }
+            currentPiece.shape = newShape;
+            dropCounter = 0;
+        };
+
+
+        // --- Input Handling ---
+
+
+        const handleKeyPress = (event) => {
+            if (isPaused && event.key !== ' ' && event.key !== 'Enter') return;
+
+
+            switch (event.key) {
+                case 'ArrowLeft':
+                case 'a':
+                    move(-1, 0);
+                    break;
+                case 'ArrowRight':
+                case 'd':
+                    move(1, 0);
+                    break;
+                case 'ArrowDown':
+                case 's':
+                    // Soft drop
+                    move(0, 1);
+                    break;
+                case 'ArrowUp':
+                case 'w':
+                    // Rotate
+                    rotatePiece();
+                    break;
+                case ' ': // Spacebar for hard drop
+                case 'Enter': // Alternative key for hard drop
+                    if (isPaused) {
+                        startGame();
+                    } else {
+                        // Hard drop logic
+                        while (isValidMove(currentPiece.x, currentPiece.y + 1, currentPiece.shape)) {
+                            currentPiece.y++;
+                        }
+                        lockPiece();
+                    }
+                    break;
+                case 'p': // Pause
+                    pauseGame();
+                    break;
+            }
+            drawBoard(); // Redraw immediately after movement
+        };
+
+
+        // --- Responsive and Touch Logic ---
+
+
+        const resizeCanvas = () => {
+            const boardArea = document.getElementById('board-area');
+            const containerWidth = boardArea.offsetWidth;
+            const containerHeight = window.innerHeight * 0.95; // Use 95% of viewport height as max
+
+
+            let calculatedBlockSize;
+            let boardWidth, boardHeight;
+
+
+            // Calculate BLOCK_SIZE to fit both width (COLS) and height (ROWS) constraints
+            const widthBasedBlockSize = Math.floor(containerWidth / COLS);
+            const heightBasedBlockSize = Math.floor(containerHeight / ROWS);
+
+
+            // Choose the smaller block size to ensure the whole board fits in the container
+            BLOCK_SIZE = Math.min(widthBasedBlockSize, heightBasedBlockSize) - 1; // Subtract 1 for margin
+
+
+            // Define final canvas dimensions
+            boardWidth = COLS * BLOCK_SIZE;
+            boardHeight = ROWS * BLOCK_SIZE;
+
+
+            // Set canvas size
+            canvas.width = boardWidth;
+            canvas.height = boardHeight;
+            canvas.style.width = `${boardWidth}px`;
+            canvas.style.height = `${boardHeight}px`;
+
+
+            // Redraw everything with the new dimensions
+            if (gameBoard) {
+                drawBoard();
+                drawNextPiece();
+            }
+        };
+
+
+        // Touch input handling
+        const handleTouch = (action) => {
+            if (isPaused) return;
+            switch (action) {
+                case 'left':
+                    move(-1, 0);
+                    break;
+                case 'right':
+                    move(1, 0);
+                    break;
+                case 'down':
+                    // Soft drop
+                    move(0, 1);
+                    break;
+                case 'rotate':
+                    rotatePiece();
+                    break;
+            }
+            drawBoard();
+        };
+
+
+        const setupEventListeners = () => {
+            // Keyboard Listener
+            document.addEventListener('keydown', handleKeyPress);
+
+
+            // Button Listeners
+            // FIX: Use pauseGame() to handle the state toggle correctly
+            startButton.addEventListener('click', pauseGame); 
+            mobileStartButton.addEventListener('click', pauseGame);
+            playAgainButton.addEventListener('click', startGame);
+
+
+            // New Feature Listeners
+            resetButton.addEventListener('click', resetGame);
+            mobileResetButton.addEventListener('click', resetGame);
+            btnLevelUp.addEventListener('click', levelUp);
+            mobileBtnLevelUp.addEventListener('click', levelUp);
+            btnLevelDown.addEventListener('click', levelDown);
+            mobileBtnLevelDown.addEventListener('click', levelDown);
+
+
+
+
+            // Touch/Mobile Control Listeners
+            document.getElementById('btn-left').addEventListener('click', () => handleTouch('left'));
+            document.getElementById('btn-right').addEventListener('click', () => handleTouch('right'));
+            document.getElementById('btn-down').addEventListener('click', () => handleTouch('down'));
+            document.getElementById('btn-up').addEventListener('click', () => handleTouch('rotate'));
+
+
+            // Responsive Listener
+            window.addEventListener('resize', resizeCanvas);
+        };
+
+
+        // --- Initialization ---
+
+
+        window.onload = async () => {
+            await initFirebase(); // Initialize Firebase
+
+
+            setupEventListeners();
+            resizeCanvas(); // Set initial canvas size
+            startGame(); // Start the game immediately (initializes the board)
+            pauseGame(); // Immediately pause and wait for user to hit START
+        };
+
+
+        // Prevent accidental scrolling on touch devices during game interaction
+        document.addEventListener('touchstart', (e) => {
+            const target = e.target;
+            if (target.classList.contains('dpad-button') || target.closest('#gameCanvas')) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+    </script>
+</body>
+</html>
